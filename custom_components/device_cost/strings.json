@@ -1,0 +1,29 @@
+{
+  "title": "Device Cost",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add device",
+        "description": "Select an existing watt sensor and enter a fixed price or select a live tariff. The appliance name groups its daily, weekly, monthly and total costs.",
+        "data": {
+          "name": "Appliance name",
+          "source": "Existing power sensor (W)",
+          "price": "Fixed price per kWh",
+          "tariff": "Live price per kWh",
+          "minor": "Price in pence or cents (divide by 100)",
+          "currency": "Currency code",
+          "threshold": "Cycle starts above this power (W)"
+        }
+      }
+    },
+    "error": {
+      "unit": "Choose an existing power sensor measured in W.",
+      "price": "Provide either a fixed price or a live tariff sensor.",
+      "required": "Enter a name.",
+      "currency": "Enter a three-letter currency code such as GBP."
+    },
+    "abort": {
+      "already_configured": "This sensor is already tracked."
+    }
+  }
+}
