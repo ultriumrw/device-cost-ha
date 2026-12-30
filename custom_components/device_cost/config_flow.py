@@ -5,12 +5,15 @@ import re
 
 import voluptuous as vol
 from homeassistant import config_entries
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import UnknownFlow
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
 )
+from homeassistant.helpers.storage import Store
 
 from . import DOMAIN
 from .discovery import candidates, excluded, is_watt
@@ -26,8 +29,76 @@ def validate(data):
     return {}
 
 
+def tariff_store(hass):
+    return Store(hass, 1, f"{DOMAIN}.default_tariff")
+
+
+class TariffOptions(config_entries.OptionsFlow):
+    """One shared default, accessible from every appliance."""
+
+    async def async_step_init(self, user_input=None):
+        store = tariff_store(self.hass)
+        shared = await store.async_load() or {}
+        if user_input is not None:
+            new = {
+                key: user_input[key] for key in ("tariff", "minor") if key in user_input
+            }
+            if "tariff" not in new:
+                new = {}
+            await store.async_save(new)
+            manager = self.hass.config_entries
+            for entry in manager.async_entries(DOMAIN, include_ignore=False):
+                old = entry.data
+                if "source" not in old:
+                    continue
+                if not old.get("shared_tariff") and not (
+                    new and user_input.get("apply_all")
+                ):
+                    continue
+                data = dict(old)
+                if new:
+                    data.pop("price", None)
+                    data.update(new, shared_tariff=True)
+                else:
+                    data.pop("shared_tariff", None)
+                if data != old:
+                    manager.async_update_entry(entry, data=data)
+                    if entry.state is config_entries.ConfigEntryState.LOADED:
+                        manager.async_schedule_reload(entry.entry_id)
+            # Refresh waiting discovery forms without submitting any selections.
+            for flow in manager.flow.async_progress_by_handler(DOMAIN):
+                if (
+                    flow["context"].get("source")
+                    != config_entries.SOURCE_INTEGRATION_DISCOVERY
+                ):
+                    continue
+                try:
+                    await manager.flow.async_configure(flow["flow_id"], None)
+                except UnknownFlow:
+                    continue
+            return self.async_create_entry(title="", data={})
+        schema = vol.Schema(
+            {
+                vol.Optional("tariff"): EntitySelector(
+                    EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Required("minor", default=shared.get("minor", False)): bool,
+                vol.Required("apply_all", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=self.add_suggested_values_to_schema(schema, shared),
+        )
+
+
 class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 3
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry):
+        return TariffOptions()
 
     async def async_step_integration_discovery(self, discovery_info):
         source = discovery_info["source"]
@@ -70,6 +141,7 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             )
         if not available:
             return self.async_abort(reason="no_sensors")
+        shared = await tariff_store(self.hass).async_load() or {}
         errors = {}
         if user_input is not None:
             data = dict(user_input)
@@ -84,6 +156,10 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             elif len(selected) > 1 and name:
                 errors["name"] = "multiple_names"
             if not errors:
+                if shared and all(
+                    data.get(key) == value for key, value in shared.items()
+                ):
+                    data["shared_tariff"] = True
                 items = [
                     dict(data, source=item, name=name or available[item], unit="W")
                     for item in selected
@@ -108,11 +184,11 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     mode="dropdown",
                 )
             )
-        defaults = next(
+        defaults = shared or next(
             (
                 e.data
                 for e in self._async_current_entries()
-                if "source" in e.data and ("price" in e.data or "tariff" in e.data)
+                if "source" in e.data and "price" in e.data
             ),
             {},
         )

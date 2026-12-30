@@ -88,13 +88,19 @@ def setup():
         async_create_task=asyncio.create_task,
         states=NS(get=states.get, async_all=lambda domain: states.values()),
     )
+    from unittest.mock import AsyncMock
+
+    store = NS(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
     ns = {
         "DOMAIN": "device_cost",
+        "Store": lambda *args: store,
         "callback": lambda f: f,
         "EVENT_STATE_CHANGED": "changed",
         "async_at_start": lambda h, f: f(h),
         "config_entries": NS(
             ConfigFlow=Flow,
+            OptionsFlow=Flow,
+            ConfigEntryState=NS(LOADED="loaded"),
             SOURCE_INTEGRATION_DISCOVERY="discover",
             SOURCE_IMPORT="import",
         ),
@@ -154,3 +160,64 @@ def test_ignore_and_validation(setup):
         flow.async_step_user({"sources": ["sensor.a"], "currency": "GBP"})
     )["errors"] == {"base": "price"}
     assert not added
+
+
+def test_global_tariff_and_fixed_override(setup):
+    ns, hass, _, added = setup
+    store = ns["tariff_store"](hass)
+    store.async_load.return_value = {"tariff": "sensor.live", "minor": True}
+    flow = ns["DeviceCostFlow"](hass)
+    flow.add_suggested_values_to_schema = Mock(
+        side_effect=lambda schema, values: schema
+    )
+    form = asyncio.run(flow.async_step_user())
+    assert flow.add_suggested_values_to_schema.call_args.args[1] == {
+        "tariff": "sensor.live"
+    }
+    data = form["data_schema"](
+        {"sources": ["sensor.a", "sensor.b"], "tariff": "sensor.live"}
+    )
+    item = asyncio.run(flow.async_step_user(data))
+    assert item["minor"] and item["shared_tariff"] and added[0]["shared_tariff"]
+    data = form["data_schema"]({"sources": ["sensor.a"], "price": 25})
+    assert "shared_tariff" not in asyncio.run(flow.async_step_user(data))
+
+
+def test_options_protect_existing_prices(setup):
+    from unittest.mock import AsyncMock
+
+    ns, hass, pending, _ = setup
+    pending.extend(
+        [
+            {"context": {"source": "discover"}, "flow_id": "waiting"},
+            {"context": {"source": "user"}, "flow_id": "manual"},
+        ]
+    )
+    hass.config_entries.flow.async_configure = AsyncMock()
+    manager = hass.config_entries
+    entries = manager.async_entries("device_cost", True)
+    entries[0].data = {"source": "sensor.a", "price": 0.3}
+    entries[1].data = {
+        "source": "sensor.b",
+        "shared_tariff": True,
+        "tariff": "sensor.old",
+    }
+    for index, entry in enumerate(entries):
+        entry.state = "loaded"
+        entry.entry_id = str(index)
+    manager.async_update_entry = lambda entry, data: setattr(entry, "data", data)
+    manager.async_schedule_reload = Mock()
+    flow = ns["TariffOptions"](hass)
+    values = {"tariff": "sensor.new", "minor": False, "apply_all": False}
+    asyncio.run(flow.async_step_init(values))
+    assert entries[0].data["price"] == 0.3
+    assert entries[1].data["tariff"] == "sensor.new"
+    manager.async_schedule_reload.assert_called_once_with("1")
+    manager.flow.async_configure.assert_awaited_once_with("waiting", None)
+    asyncio.run(flow.async_step_init(dict(values, apply_all=True)))
+    assert entries[0].data["tariff"] == "sensor.new" and "price" not in entries[0].data
+    asyncio.run(flow.async_step_init({"minor": False, "apply_all": False}))
+    assert (
+        "shared_tariff" not in entries[0].data
+        and entries[0].data["tariff"] == "sensor.new"
+    )

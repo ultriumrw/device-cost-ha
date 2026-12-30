@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Add devices",
-        "description": "Select one or more watt sensors. A shared tariff applies to this selection only. Check any suggested price before saving. Clear the fixed price to use a live tariff.",
+        "description": "Select one or more watt sensors. A shared tariff applies to this selection only. Check any suggested price before saving. Clear the fixed price to use a live tariff. To override a shared live price, clear it before entering a fixed price.",
         "data": {
           "name": "Appliance name (optional for one sensor)",
           "price": "Fixed price per kWh",
@@ -17,7 +17,7 @@
       },
       "confirm": {
         "title": "Track electricity cost?",
-        "description": "Use {source} for daily, weekly, monthly and total costs. Check the suggested tariff before saving. Use either a fixed price or a live price sensor.",
+        "description": "Use {source} for daily, weekly, monthly and total costs. Check the suggested tariff before saving. Use either a fixed price or a live price sensor. To override a shared live price, clear it before entering a fixed price.",
         "data": {
           "name": "Appliance name (optional for one sensor)",
           "price": "Fixed price per kWh",
@@ -48,6 +48,19 @@
     "rescan": {
       "name": "Rescan power sensors",
       "description": "Look for additional watt sensors without adding them automatically."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Shared electricity tariff",
+        "description": "This default is shared across Device Cost. New devices using the suggested sensor and price units follow future changes. Existing custom prices stay unchanged unless you select Apply to all. Clear the sensor to stop sharing and keep current prices. Use the same currency as your appliances.",
+        "data": {
+          "tariff": "Default live price per kWh",
+          "minor": "Price in pence or cents (divide by 100)",
+          "apply_all": "Apply to all existing appliances and replace their prices"
+        }
+      }
     }
   }
 }

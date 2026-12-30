@@ -22,11 +22,17 @@ Costs reset at local midnight, on Mondays and on the first of each month. The to
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
 
+## Shared live price
+
+Open **Settings → Devices & services → Device Cost → Configure** on any appliance. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
+
+New forms suggest this sensor. Appliances saved with the suggested live sensor and units follow changes to the shared price source. To use a fixed price instead, clear the live sensor. Select **Apply to all existing appliances** only to replace existing prices. Clearing the shared setting leaves the last tariff on each appliance. Currency labels and past costs are unchanged. No currency conversion is performed.
+
 ## Discover power sensors
 
 Once Device Cost is loaded, Home Assistant checks for watt sensors at startup and when new readings appear. Use **Configure** or **Ignore** under **Settings → Devices & services → Discovered**. No costs are created until you submit the form. Home Assistant remembers ignored sensors until you stop ignoring them.
 
-Use **Developer tools → Actions → Device Cost: Rescan power sensors** to scan again. **Add device** also lists eligible sensors for batch setup. Review the tariff suggested from the first configured appliance. Changes apply only to the devices selected in that form.
+Use **Developer tools → Actions → Device Cost: Rescan power sensors** to scan again. **Add device** also lists eligible sensors for batch setup. Review the suggested tariff before saving.
 
 Discovery uses the entity ID. Renaming a source can make it appear new. Sensors reporting kW, Wh or kWh are excluded.
 
