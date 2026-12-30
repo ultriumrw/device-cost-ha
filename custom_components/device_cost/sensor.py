@@ -29,8 +29,8 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt
 
-from . import BUDGETS, DOMAIN, UPDATED
-from .ledger import PREVIOUS, Ledger, snapshot, summary
+from . import ALERTS, BUDGETS, DOMAIN, UPDATED
+from .ledger import PREVIOUS, Ledger, alert_level, input_health, snapshot, summary
 
 COST_ICONS = {
     "today": "mdi:calendar-today",
@@ -136,9 +136,22 @@ async def setup_service(hass, entry, service, async_add_entities):
             result["hourly"] = (
                 value * rate if value is not None and rate is not None else None
             )
+        result["health"] = input_health(value, rate)
+        result["excluded"] = cfg.get("exclude", False)
+        history = dict(ledger.book.get("daily_history", {}))
+        if ledger.book.get("observed", "today" in ledger.book):
+            history[ledger.book["date"]] = result["today"]
         rows[key_id] = (
             currency,
-            dict(result, name=service.title, source=cfg["source"], rate=rate),
+            dict(
+                result,
+                name=service.title,
+                source=cfg["source"],
+                rate=rate,
+                exclude=result["excluded"],
+                history=history,
+                date=ledger.book["date"],
+            ),
         )
         async_dispatcher_send(hass, UPDATED, currency)
         coordinator.async_set_updated_data(result)
@@ -184,23 +197,46 @@ class CostSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        if self.key != "total":
+        data = self.coordinator.data
+        common = {
+            "source": self.source,
+            "health": data["health"],
+            "excluded_from_summary": data["excluded"],
+        }
+        if self.key == "total":
+            keys = data.keys() - {"total", "health", "excluded"}
+        else:
             keys = [PREVIOUS[self.key], self.key + "_difference"]
             if self.key == "month":
                 keys.append("projected_month")
-            return {"source": self.source, **rounded(self.coordinator.data, keys)}
-        return {
-            "source": self.source,
-            **{
-                key: round(value, 6) if value is not None else None
-                for key, value in self.coordinator.data.items()
-                if key != "total"
-            },
-        }
+        return {**common, **rounded(data, keys)}
 
 
 def rounded(data, keys):
     return {key: round(data[key], 6) if data[key] is not None else None for key in keys}
+
+
+@callback
+def notify_budget(hass, currency, data, month):
+    store, sent = hass.data[ALERTS]
+    alert = alert_level(
+        sent.get(currency, {}), month, data["monthly_budget"], data["month"]
+    )
+    if alert is None:
+        return
+    sent[currency] = alert
+    store.async_delay_save(lambda: dict(sent), 1)
+    hass.async_create_task(
+        hass.services.async_call(
+            "persistent_notification",
+            "create",
+            {
+                "title": f"Device Cost · {alert['level']}% budget reached",
+                "message": f"Monitored appliances have spent {data['month']:.2f} of {alert['budget']:.2f} {currency} in {month}.",
+                "notification_id": f"device_cost_{currency}_{month}",
+            },
+        )
+    )
 
 
 def setup_summaries(hass, entry, async_add_entities):
@@ -211,9 +247,16 @@ def setup_summaries(hass, entry, async_add_entities):
         rows = [
             row for unit, row in hass.data.get(DOMAIN, {}).values() if unit == currency
         ]
-        data = summary(rows, hass.data.get(BUDGETS, {}).get(currency))
+        budgets = hass.data.get(BUDGETS, {})
+        data = summary(rows, budgets.get(currency))
+        if budgets.get(f"notify_{currency}") and data["appliance_count"]:
+            month = dt.now().strftime("%Y-%m")
+            if all(
+                row["date"].startswith(month) for row in rows if not row.get("exclude")
+            ):
+                notify_budget(hass, currency, data, month)
         if currency not in summaries:
-            if not rows:
+            if not data["appliance_count"]:
                 return
             coordinator = DataUpdateCoordinator(
                 hass,
@@ -235,6 +278,7 @@ def setup_summaries(hass, entry, async_add_entities):
 class SummarySensor(CoordinatorEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_icon = "mdi:cash-multiple"
+    _unrecorded_attributes = frozenset({"daily_history"})
 
     def __init__(self, coordinator, currency):
         super().__init__(coordinator)
@@ -255,6 +299,10 @@ class SummarySensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self):
         data = self.coordinator.data
         return {
-            **rounded(data, data.keys() - {"month", "top_five"}),
+            **rounded(
+                data, data.keys() - {"month", "top_five", "issues", "daily_history"}
+            ),
             "top_five": data["top_five"],
+            "issues": data["issues"],
+            "daily_history": data["daily_history"],
         }

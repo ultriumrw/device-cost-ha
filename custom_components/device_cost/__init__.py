@@ -12,6 +12,7 @@ from homeassistant.helpers.storage import Store
 
 DOMAIN = "device_cost"
 BUDGETS = f"{DOMAIN}.budgets"
+ALERTS = f"{DOMAIN}.alerts"
 UPDATED = f"{DOMAIN}_summary_updated"
 SETTINGS_ID = "shared_tariff_settings"
 
@@ -104,6 +105,8 @@ async def async_setup(hass, config):
     from .discovery import register
 
     hass.data[BUDGETS] = await Store(hass, 1, BUDGETS).async_load() or {}
+    alert_store = Store(hass, 1, ALERTS)
+    hass.data[ALERTS] = (alert_store, await alert_store.async_load() or {})
     url = "/device_cost/device-cost-card.js"
     await hass.http.async_register_static_paths(
         [
@@ -112,6 +115,6 @@ async def async_setup(hass, config):
             )
         ]
     )
-    frontend.add_extra_js_url(hass, f"{url}?v=0.8.0")
+    frontend.add_extra_js_url(hass, f"{url}?v=0.9.0")
     register(hass)
     return True

@@ -12,6 +12,14 @@ def rollover(book, day):
         book["yesterday"] = (
             book.get("today", 0) if day - previous == timedelta(days=1) else None
         )
+        history = book.setdefault("daily_history", {})
+        if "today" in book and book.get("observed", True):
+            history[previous.isoformat()] = book["today"]
+        cutoff = (day - timedelta(days=29)).isoformat()
+        book["daily_history"] = {
+            key: value for key, value in history.items() if key >= cutoff
+        }
+        book["observed"] = False
         book["today"] = 0
         if previous.isocalendar()[:2] != day.isocalendar()[:2]:
             monday = day - timedelta(days=day.weekday())
@@ -74,6 +82,7 @@ class Ledger:
                 self.running = None
 
     def charge(self, amount, seconds):
+        self.book["observed"] = True
         self.book["sample_seconds"] = self.book.get("sample_seconds", 0) + seconds
         self.book["sample_cost"] = self.book.get("sample_cost", 0) + amount
         for key in PERIODS:
@@ -119,7 +128,14 @@ def combined(rows):
 
 def summary(rows, budget):
     """Combine one currency and rank by spend, including negative credits."""
+    rows = [row for row in rows if not row.get("exclude")]
     result = combined(rows)
+    result["issues"] = [
+        {"name": row["name"], "source": row["source"], "status": row["health"]}
+        for row in rows
+        if row.get("health", "ok") != "ok"
+    ]
+    result["daily_history"] = history_series(rows)
     result["appliance_count"] = len(rows)
     hourly = [row.get("hourly") for row in rows]
     result["hourly"] = sum(hourly) if hourly and None not in hourly else None
@@ -138,3 +154,47 @@ def summary(rows, budget):
         for row in leaders[:5]
     ]
     return result
+
+
+def history_series(rows):
+    """Include today and 29 local dates. Gaps are not zero-cost readings."""
+    dates = [row["date"] for row in rows if "date" in row]
+    if not dates:
+        return []
+    end = date.fromisoformat(max(dates))
+    series = []
+    for offset in range(29, -1, -1):
+        key = (end - timedelta(days=offset)).isoformat()
+        values = [row.get("history", {}).get(key) for row in rows]
+        known = [value for value in values if value is not None]
+        series.append(
+            {
+                "date": key,
+                "cost": round(sum(known), 6) if known else None,
+                "count": len(known),
+            }
+        )
+    return series
+
+
+def alert_level(previous, month, budget, spent):
+    """Report the highest new threshold only once per month and budget."""
+    if not budget or spent is None:
+        return None
+    level = max((n for n in (75, 90, 100) if spent >= budget * n / 100), default=0)
+    seen = (
+        previous.get("level", 0)
+        if previous.get("month") == month and previous.get("budget") == budget
+        else 0
+    )
+    if level <= seen:
+        return None
+    return {"month": month, "budget": budget, "level": level}
+
+
+def input_health(value, rate):
+    if value is None and rate is None:
+        return "source_and_tariff_unavailable"
+    if value is None:
+        return "source_unavailable"
+    return "tariff_unavailable" if rate is None else "ok"

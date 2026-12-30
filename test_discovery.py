@@ -250,3 +250,28 @@ def test_currency_budget_change_and_disable(setup):
     ns["async_dispatcher_send"].assert_called_once_with(hass, "updated", "GBP")
     asyncio.run(flow.async_step_init({"budget": 0, "minor": False}))
     assert hass.data["budgets"] == {"EUR": 100}
+
+
+def test_reconfigure_keeps_ledger_and_edits_tariff(setup):
+    ns, hass, _, _ = setup
+    flow = ns["DeviceCostFlow"](hass)
+    entry = NS(
+        title="Fan",
+        data={
+            "source": "sensor.a",
+            "legacy_id": "saved",
+            "price": 0.25,
+            "currency": "GBP",
+            "threshold": 5,
+        },
+    )
+    flow._get_reconfigure_entry = lambda: entry
+    flow.async_update_reload_and_abort = lambda e, **kwargs: kwargs
+    form = asyncio.run(flow.async_step_reconfigure())
+    values = form["data_schema"](
+        {"name": "Fan", "tariff": "sensor.live", "exclude": True, "threshold": 3}
+    )
+    result = asyncio.run(flow.async_step_reconfigure(values))["data"]
+    assert result["legacy_id"] == "saved" and result["source"] == "sensor.a"
+    assert result["tariff"] == "sensor.live" and "price" not in result
+    assert result["threshold"] == 3 and result["exclude"]

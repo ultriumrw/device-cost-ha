@@ -88,3 +88,45 @@ def test_top_five_budget_and_rates():
     result = summary(rows, 0)
     assert result["hourly"] is result["rate"] is result["monthly_budget"] is None
     assert result["budget_percent"] is result["budget_remaining"] is None
+
+
+def test_excluded_cost_and_unavailable_input():
+    from ledger import input_health
+
+    now = datetime(2026, 12, 30, tzinfo=UTC)
+    a = dict(
+        snapshot({"month": 5}, now),
+        name="Plug",
+        source="a",
+        date="2026-12-30",
+        history={"2026-12-30": 1},
+        health=input_health(None, 0.2),
+    )
+    b = dict(a, source="b", month=90, exclude=True)
+    result = summary([a, b], 10)
+    assert result["appliance_count"] == 1 and result["budget_remaining"] == 5
+    assert result["issues"] == [
+        {"name": "Plug", "source": "a", "status": "source_unavailable"}
+    ]
+    assert (
+        len(result["daily_history"]) == 30 and result["daily_history"][-1]["cost"] == 1
+    )
+    assert result["daily_history"][0]["cost"] is None
+    assert summary([b], 10)["month"] is None
+    assert input_health(0, -1) == "ok" and input_health(0, None) == "tariff_unavailable"
+
+
+def test_budget_notifications_restart_and_month():
+    from ledger import alert_level
+
+    assert alert_level({}, "2026-12", 100, 74.99) is None
+    first = alert_level({}, "2026-12", 100, 75)
+    assert first["level"] == 75
+    assert alert_level(dict(first), "2026-12", 100, 80) is None
+    second = alert_level(first, "2026-12", 100, 90)
+    assert second["level"] == 90
+    third = alert_level(second, "2026-12", 100, 102)
+    assert third["level"] == 100
+    assert alert_level(third, "2026-12", 100, 90) is None
+    assert alert_level(third, "2027-01", 100, 79)["level"] == 75
+    assert alert_level({}, "2026-12", 0, 25) is None

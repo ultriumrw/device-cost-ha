@@ -107,3 +107,15 @@ def test_dst_forecast_and_skipped_periods():
     meter = Ledger(meter.book, True, 5)
     meter.update(start + timedelta(days=80), 1, 1)
     assert meter.book["last_week"] is meter.book["last_month"] is None
+
+
+def test_daily_history_retention_and_skipped_days():
+    start = datetime(2026, 1, 1, tzinfo=UTC)
+    meter = Ledger({}, True, 5)
+    meter.update(start, 1, 0.25)
+    meter.update(start + timedelta(days=32), 0, 0.25)
+    assert len(meter.book["daily_history"]) == 29
+    assert meter.book["daily_history"]["2026-02-01"] == 6
+    restored = Ledger(dict(meter.book), True, 5)
+    restored.update(start + timedelta(days=35), 0, 0)
+    assert "2026-02-04" not in restored.book["daily_history"]

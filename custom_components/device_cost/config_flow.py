@@ -50,8 +50,15 @@ class TariffOptions(config_entries.OptionsFlow):
             }
             if "tariff" not in new:
                 new = {}
+            alert_key = f"notify_{currency}"
+            notify = user_input.get("notify", False)
+            changed = notify != budgets.get(alert_key, False)
             budget = user_input.get("budget", 0)
-            if budget != budgets.get(currency, 0):
+            if changed or budget != budgets.get(currency, 0):
+                if notify:
+                    budgets[alert_key] = True
+                else:
+                    budgets.pop(alert_key, None)
                 if budget:
                     budgets[currency] = budget
                 else:
@@ -97,6 +104,9 @@ class TariffOptions(config_entries.OptionsFlow):
                 ),
                 vol.Required("minor", default=shared.get("minor", False)): bool,
                 vol.Required("apply_all", default=False): bool,
+                vol.Required(
+                    "notify", default=budgets.get(f"notify_{currency}", False)
+                ): bool,
                 vol.Required("budget", default=budgets.get(currency, 0)): vol.All(
                     vol.Coerce(float), vol.Range(min=0, max=1_000_000_000)
                 ),
@@ -116,6 +126,61 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
     @callback
     def async_get_options_flow(config_entry):
         return TariffOptions()
+
+    async def async_step_reconfigure(self, user_input=None):
+        entry = self._get_reconfigure_entry()
+        old = entry.data
+        if "source" not in old:
+            return self.async_abort(reason="use_settings")
+        errors = {}
+        if user_input is not None:
+            data = dict(old)
+            for key in ("tariff", "price", "shared_tariff"):
+                data.pop(key, None)
+            data.update(user_input)
+            data["name"] = data["name"].strip()
+            if data.pop("follow", False):
+                shared = await tariff_store(self.hass).async_load()
+                if shared:
+                    data.pop("price", None)
+                    data.update(shared, shared_tariff=True)
+                else:
+                    errors["base"] = "missing_shared"
+            if not errors:
+                errors = validate(data)
+            if not data["name"]:
+                errors["name"] = "required"
+            if not errors:
+                return self.async_update_reload_and_abort(
+                    entry, title=data["name"], data=data
+                )
+        schema = vol.Schema(
+            {
+                vol.Required("name"): str,
+                vol.Required("exclude", default=old.get("exclude", False)): bool,
+                vol.Required("follow", default=old.get("shared_tariff", False)): bool,
+                vol.Optional("price"): vol.Coerce(float),
+                vol.Optional("tariff"): EntitySelector(
+                    EntitySelectorConfig(domain="sensor")
+                ),
+                vol.Required("minor", default=old.get("minor", False)): bool,
+                vol.Required("threshold", default=old["threshold"]): vol.All(
+                    vol.Coerce(float), vol.Range(min=0)
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="reconfigure",
+            errors=errors,
+            description_placeholders={
+                "source": old["source"],
+                "currency": old["currency"],
+            },
+            data_schema=self.add_suggested_values_to_schema(
+                schema,
+                user_input if user_input is not None else {**old, "name": entry.title},
+            ),
+        )
 
     async def async_step_integration_discovery(self, discovery_info):
         source = discovery_info["source"]
@@ -218,6 +283,7 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
         fields.update(
             {
                 vol.Optional("name"): str,
+                vol.Optional("exclude", default=False): bool,
                 vol.Optional("price"): vol.Coerce(float),
                 vol.Optional("tariff"): EntitySelector(
                     EntitySelectorConfig(domain="sensor")

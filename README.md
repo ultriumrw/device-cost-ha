@@ -22,6 +22,12 @@ Costs reset at local midnight, on Mondays and on the first of each month. The to
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
 
+## Edit an appliance
+
+Under **Settings → Devices & services → Device Cost**, open the appliance's three-dot menu and choose **Reconfigure**. Change its name, cycle threshold, price, shared tariff preference or exclusion from combined totals. The source and currency stay fixed so existing cost history retains its meaning.
+
+Excluded appliances still track all four costs. The summary, chart, ranking, hourly rate and budget use only currently included appliances. Excluding a meter also removes its earlier readings from the combined view. This is useful when a parent meter already includes several monitored smart plugs.
+
 ## Dashboard card and monthly budget
 
 After restarting Home Assistant, refresh your browser. Edit a dashboard, select **Add card → Device Cost**, and choose a monthly summary entity. The integration loads the card automatically. If using a manual card, replace the example entity ID with your own.
@@ -37,6 +43,14 @@ Use the cog beside **Shared tariff settings** to set a monthly budget in your Ho
 The card shows the five highest month-to-date costs. The live cost per hour requires a valid power reading and price on every included appliance. The price per kWh is shown only when all included rates match. Costs exclude standing charges and unmonitored devices.
 
 Summary attributes include `hourly`, `rate`, `monthly_budget`, `budget_remaining`, `budget_percent` and `top_five`. Each ranked item contains its name, power source and month-to-date cost.
+
+### Alerts, graph and sensor health
+
+Enable notifications beside the monthly budget to receive a Home Assistant notification at 75%, 90% and 100%. This is off by default. Only the highest newly reached threshold is shown. The same notification updates as spending rises, and saved thresholds prevent repeated alerts after restarts.
+
+Select a bar on the 30-day chart to see that date's recorded cost. Credits appear below zero. Missing days have no cost value. Partial indicates that some currently included appliances lack a reading that day. History accumulates locally from this update onward. The chart does not import recorder history.
+
+Each cost sensor has a `health` attribute for missing or invalid power and tariff readings. Check the card for affected appliances or the summary's `issues` attribute. A valid unchanged reading is not considered a fault. Missing intervals are skipped.
 
 ## Monthly summary and comparisons
 

@@ -12,7 +12,8 @@
           "minor": "Price in pence or cents (divide by 100)",
           "currency": "Currency code",
           "threshold": "Cycle starts above this power (W)",
-          "sources": "Power sensors (W)"
+          "sources": "Power sensors (W)",
+          "exclude": "Exclude from combined costs, rankings and budget"
         }
       },
       "confirm": {
@@ -24,7 +25,21 @@
           "tariff": "Live price per kWh",
           "minor": "Price in pence or cents (divide by 100)",
           "currency": "Currency code",
-          "threshold": "Cycle starts above this power (W)"
+          "threshold": "Cycle starts above this power (W)",
+          "exclude": "Exclude from combined costs, rankings and budget"
+        }
+      },
+      "reconfigure": {
+        "title": "Edit appliance",
+        "description": "Tracking {source} in {currency}. Following the shared tariff overrides the individual price fields. Otherwise enter one price source. Previous costs are retained.",
+        "data": {
+          "name": "Appliance name",
+          "price": "Fixed price per kWh",
+          "tariff": "Live price per kWh",
+          "minor": "Price in pence or cents (divide by 100)",
+          "threshold": "Cycle starts above this power (W)",
+          "exclude": "Exclude from combined costs, rankings and budget",
+          "follow": "Follow shared live tariff"
         }
       }
     },
@@ -34,13 +49,16 @@
       "required": "Enter a name.",
       "currency": "Enter a three-letter currency code such as GBP.",
       "multiple_names": "Leave the name blank to use each sensor\u2019s own name.",
-      "unavailable": "Select available watt sensors and try again."
+      "unavailable": "Select available watt sensors and try again.",
+      "missing_shared": "Set a shared live tariff first, or turn off Follow shared live tariff."
     },
     "abort": {
       "already_configured": "This sensor is already tracked.",
       "no_sensors": "No additional watt sensors found. Configured and ignored sensors are excluded.",
       "unavailable": "This watt sensor is no longer available.",
-      "already_in_progress": "This sensor is already waiting for configuration."
+      "already_in_progress": "This sensor is already waiting for configuration.",
+      "use_settings": "Open the settings cog to update the shared budget and tariff.",
+      "reconfigure_successful": "Appliance settings updated."
     }
   },
   "flow_title": "Device Cost \u2022 {name}",
@@ -59,7 +77,8 @@
           "tariff": "Default live price per kWh",
           "minor": "Price in pence or cents (divide by 100)",
           "apply_all": "Apply to all existing appliances and replace their prices",
-          "budget": "Monthly budget (0 disables)"
+          "budget": "Monthly budget (0 disables)",
+          "notify": "Notify in Home Assistant at 75%, 90% and 100% of the budget"
         }
       }
     }
