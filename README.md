@@ -16,11 +16,19 @@ For manual installation, extract `device-cost.zip` from [Releases](https://githu
 
 ## Add an appliance
 
-Open **Settings → Devices & services → Add integration → Device Cost**. Select an existing W sensor and provide one price per kWh. For 25p, enter 0.25 GBP or enter 25 and enable the pence setting. Use **Add device** for each additional appliance.
+On first install, open **Settings → Devices & services → Add integration → Device Cost**. Select one or more W sensors and provide one price per kWh. Leave the name blank for multiple appliances. Each gets its own independent entry. For 25p, enter 0.25 GBP or enter 25 and enable the pence setting. Use **Add device** for each additional appliance.
 
 Costs reset at local midnight, on Mondays and on the first of each month. The total continues across periods. Its attributes include yesterday, year, last cycle and hourly running cost. A cycle ends when power falls to or below the configured threshold.
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
+
+## Discover power sensors
+
+Once Device Cost is loaded, Home Assistant checks for watt sensors at startup and when new readings appear. Use **Configure** or **Ignore** under **Settings → Devices & services → Discovered**. No costs are created until you submit the form. Home Assistant remembers ignored sensors until you stop ignoring them.
+
+Use **Developer tools → Actions → Device Cost: Rescan power sensors** to scan again. **Add device** also lists eligible sensors for batch setup. Review the tariff suggested from the first configured appliance. Changes apply only to the devices selected in that form.
+
+Discovery uses the entity ID. Renaming a source can make it appear new. Sensors reporting kW, Wh or kWh are excluded.
 
 ## Accounting limits
 
@@ -28,4 +36,4 @@ The last power reading applies until the next update. Missing readings and downt
 
 ## Development
 
-Run `PYTHONPATH=custom_components/device_cost python -m pytest test_ledger.py test_migration.py` with pytest installed.
+Run `PYTHONPATH=custom_components/device_cost python -m pytest test_ledger.py test_migration.py test_discovery.py` with pytest and voluptuous installed.

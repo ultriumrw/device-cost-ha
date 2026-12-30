@@ -1,0 +1,3 @@
+rescan:
+  name: Rescan power sensors
+  description: Look for new watt sensors and offer them for configuration. No devices are added automatically.

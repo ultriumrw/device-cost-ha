@@ -77,3 +77,11 @@ async def async_remove_entry(hass, entry):
     for service in entry.subentries.values():
         key = service.data.get("legacy_id", service.subentry_id)
         await Store(hass, 1, f"{DOMAIN}.{key}").async_remove()
+
+
+async def async_setup(hass, config):
+    """Start discovery once, independently of individual appliance entries."""
+    from .discovery import register
+
+    register(hass)
+    return True
