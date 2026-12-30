@@ -93,6 +93,7 @@ def setup():
     store = NS(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
     ns = {
         "DOMAIN": "device_cost",
+        "SETTINGS_ID": "shared_tariff_settings",
         "Store": lambda *args: store,
         "callback": lambda f: f,
         "EVENT_STATE_CHANGED": "changed",
@@ -221,3 +222,15 @@ def test_options_protect_existing_prices(setup):
         "shared_tariff" not in entries[0].data
         and entries[0].data["tariff"] == "sensor.new"
     )
+
+
+def test_shared_settings_row(setup):
+    ns, hass, _, added = setup
+    flow = ns["DeviceCostFlow"](hass)
+    flow.async_create_entry = Mock()
+    asyncio.run(flow.async_step_import({"settings_only": True}))
+    assert flow.context["unique_id"] == "shared_tariff_settings"
+    flow.async_create_entry.assert_called_once_with(
+        title="Shared tariff settings", data={"settings_only": True}
+    )
+    assert not added

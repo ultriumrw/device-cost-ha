@@ -15,7 +15,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.storage import Store
 
-from . import DOMAIN
+from . import DOMAIN, SETTINGS_ID
 from .discovery import candidates, excluded, is_watt
 
 
@@ -118,7 +118,13 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return await self._form(user_input, None)
 
     async def async_step_import(self, data):
-        """Only called for additional sensors explicitly selected in the form."""
+        """Set up the shared options row or a user-selected batch item."""
+        if data.get("settings_only"):
+            await self.async_set_unique_id(SETTINGS_ID)
+            self._abort_if_unique_id_configured()
+            return self.async_create_entry(
+                title="Shared tariff settings", data={"settings_only": True}
+            )
         return await self._create(data)
 
     async def _create(self, data):

@@ -24,7 +24,7 @@ Home Assistant may display a separate device record for the same hardware. The o
 
 ## Shared live price
 
-Open **Settings → Devices & services → Device Cost → Configure** on any appliance. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
+Open **Settings → Devices & services → Device Cost** and click the cog beside **Shared tariff settings**. This settings-only row appears after an appliance loads. It has no device or sensors. Appliance cogs open the same shared settings. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
 
 New forms suggest this sensor. Appliances saved with the suggested live sensor and units follow changes to the shared price source. To use a fixed price instead, clear the live sensor. Select **Apply to all existing appliances** only to replace existing prices. Clearing the shared setting leaves the last tariff on each appliance. Currency labels and past costs are unchanged. No currency conversion is performed.
 

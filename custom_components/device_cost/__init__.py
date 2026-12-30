@@ -1,11 +1,22 @@
 """Device Cost appliance entries."""
 
+from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import Platform
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 DOMAIN = "device_cost"
+SETTINGS_ID = "shared_tariff_settings"
+
+
+async def ensure_settings_entry(hass):
+    """Create one entity-free options row after appliance setup."""
+    if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, SETTINGS_ID):
+        return
+    await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_IMPORT}, data={"settings_only": True}
+    )
 
 
 async def async_migrate_entry(hass, entry):
@@ -33,8 +44,11 @@ async def async_migrate_entry(hass, entry):
 
 
 async def async_setup_entry(hass, entry):
+    if entry.data.get("settings_only"):
+        return True
     entry.runtime_data = []
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    hass.async_create_task(ensure_settings_entry(hass))
     previous = entry.data.get("previous_device")
     if not previous:
         return True
@@ -63,6 +77,8 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
+    if entry.data.get("settings_only"):
+        return True
     if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR]):
         return False
     for store, ledger in entry.runtime_data:
