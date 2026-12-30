@@ -18,6 +18,7 @@ from homeassistant.helpers.storage import Store
 
 from . import BUDGETS, DOMAIN, SETTINGS_ID, UPDATED
 from .discovery import candidates, excluded, is_watt
+from .naming import SETTINGS_TITLE, appliance_name, cost_title
 
 
 def validate(data):
@@ -35,13 +36,44 @@ def tariff_store(hass):
 
 
 class TariffOptions(config_entries.OptionsFlow):
-    """One shared default, accessible from every appliance."""
+    """Manage shared settings from the single summary entry."""
 
     async def async_step_init(self, user_input=None):
+        if self.config_entry.data.get("settings_only"):
+            currencies = sorted(
+                {
+                    e.data["currency"]
+                    for e in self.hass.config_entries.async_entries(
+                        DOMAIN, include_ignore=False
+                    )
+                    if "currency" in e.data
+                }
+            )
+            if len(currencies) > 1 and not hasattr(self, "_currency"):
+                if not user_input:
+                    return self.async_show_form(
+                        step_id="init",
+                        data_schema=vol.Schema(
+                            {vol.Required("currency"): vol.In(currencies)}
+                        ),
+                    )
+                self._currency = user_input["currency"]
+                return await self.async_step_settings()
+            if currencies:
+                self._currency = currencies[0]
+        return await self._settings(user_input, "init")
+
+    async def async_step_settings(self, user_input=None):
+        return await self._settings(user_input, "settings")
+
+    async def _settings(self, user_input, step):
         store = tariff_store(self.hass)
         shared = await store.async_load() or {}
         currency = (
-            self.config_entry.data.get("currency") or self.hass.config.currency or "GBP"
+            getattr(self, "_currency", None)
+            or self.config_entry.data.get("currency")
+            or self.hass.config.currency
+            or "GBP"
         )
         budgets = self.hass.data[BUDGETS]
         if user_input is not None:
@@ -113,7 +145,7 @@ class TariffOptions(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(
-            step_id="init",
+            step_id=step,
             description_placeholders={"currency": currency},
             data_schema=self.add_suggested_values_to_schema(schema, shared),
         )
@@ -121,6 +153,11 @@ class TariffOptions(config_entries.OptionsFlow):
 
 class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
     VERSION = 3
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry):
+        return bool(config_entry.data.get("settings_only"))
 
     @staticmethod
     @callback
@@ -152,7 +189,7 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["name"] = "required"
             if not errors:
                 return self.async_update_reload_and_abort(
-                    entry, title=data["name"], data=data
+                    entry, title=cost_title(data["name"]), data=data
                 )
         schema = vol.Schema(
             {
@@ -178,7 +215,9 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             },
             data_schema=self.add_suggested_values_to_schema(
                 schema,
-                user_input if user_input is not None else {**old, "name": entry.title},
+                user_input
+                if user_input is not None
+                else {**old, "name": old.get("name", entry.title)},
             ),
         )
 
@@ -205,7 +244,7 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             await self.async_set_unique_id(SETTINGS_ID)
             self._abort_if_unique_id_configured()
             return self.async_create_entry(
-                title="Shared tariff settings", data={"settings_only": True}
+                title=SETTINGS_TITLE, data={"settings_only": True}
             )
         return await self._create(data)
 
@@ -217,7 +256,9 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             return self.async_abort(reason="unavailable")
         await self.async_set_unique_id(source, raise_on_progress=False)
         self._abort_if_unique_id_configured()
-        return self.async_create_entry(title=data["name"], data=data)
+        return self.async_create_entry(
+            title=cost_title(data["name"]), data={**data, "layout_version": 1}
+        )
 
     async def _form(self, user_input, source):
         available = candidates(self.hass)
@@ -249,7 +290,12 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 ):
                     data["shared_tariff"] = True
                 items = [
-                    dict(data, source=item, name=name or available[item], unit="W")
+                    dict(
+                        data,
+                        source=item,
+                        name=name or appliance_name(available[item]),
+                        unit="W",
+                    )
                     for item in selected
                 ]
                 for additional in items[1:]:
@@ -304,7 +350,7 @@ class DeviceCostFlow(config_entries.ConfigFlow, domain=DOMAIN):
             key: defaults[key] for key in ("price", "tariff") if key in defaults
         }
         if source:
-            suggested["name"] = available[source]
+            suggested["name"] = appliance_name(available[source])
         return self.async_show_form(
             step_id="confirm" if source else "user",
             data_schema=self.add_suggested_values_to_schema(

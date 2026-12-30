@@ -10,6 +10,8 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
+from .naming import display_update
+
 DOMAIN = "device_cost"
 BUDGETS = f"{DOMAIN}.budgets"
 ALERTS = f"{DOMAIN}.alerts"
@@ -51,11 +53,26 @@ async def async_migrate_entry(hass, entry):
 
 
 async def async_setup_entry(hass, entry):
+    changes = display_update(entry)
+    if changes:
+        hass.config_entries.async_update_entry(entry, **changes)
     entry.runtime_data = []
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
     if entry.data.get("settings_only"):
         return True
     hass.async_create_task(ensure_settings_entry(hass))
+    # Only adjust a registry record owned by Device Cost. Never rename a
+    # source integration's device or a name set by the user.
+    if "source" in entry.data:
+        registry = dr.async_get(hass)
+        for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                getattr(device, "config_entry_id", None) == entry.entry_id
+                and not device.name_by_user
+                and device.name != entry.data.get("name")
+                and entry.data.get("name")
+            ):
+                registry.async_update_device(device.id, name=entry.data["name"])
     previous = entry.data.get("previous_device")
     if not previous:
         return True

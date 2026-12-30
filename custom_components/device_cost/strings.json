@@ -72,6 +72,18 @@
     "step": {
       "init": {
         "title": "Shared tariff and monthly budget",
+        "description": "Set a monthly budget for the selected currency. Enter 0 to disable it. The pence setting applies only to the live tariff. Apply to all replaces existing appliance prices. Clear the tariff to stop sharing.",
+        "data": {
+          "tariff": "Default live price per kWh",
+          "minor": "Price in pence or cents (divide by 100)",
+          "apply_all": "Apply to all existing appliances and replace their prices",
+          "budget": "Monthly budget (0 disables)",
+          "notify": "Notify in Home Assistant at 75%, 90% and 100% of the budget",
+          "currency": "Budget currency"
+        }
+      },
+      "settings": {
+        "title": "Shared tariff and monthly budget",
         "description": "Set the budget in {currency} for all monitored appliances using that currency. Enter 0 to disable it. The pence setting applies only to the tariff. New devices using this tariff follow future changes. Apply to all replaces existing prices. Clear the tariff to stop sharing.",
         "data": {
           "tariff": "Default live price per kWh",

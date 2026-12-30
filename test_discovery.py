@@ -115,7 +115,7 @@ def setup():
         "SelectSelector": lambda config: list,
         "EntitySelector": lambda config: str,
     }
-    for name in ("discovery.py", "config_flow.py"):
+    for name in ("naming.py", "discovery.py", "config_flow.py"):
         tree = ast.parse((ROOT / name).read_text())
         tree.body = [n for n in tree.body if not isinstance(n, ast.ImportFrom)]
         exec(compile(tree, name, "exec"), ns)  # noqa: S102 - local integration source only
@@ -236,7 +236,7 @@ def test_shared_settings_row(setup):
     asyncio.run(flow.async_step_import({"settings_only": True}))
     assert flow.context["unique_id"] == "shared_tariff_settings"
     flow.async_create_entry.assert_called_once_with(
-        title="Shared tariff settings", data={"settings_only": True}
+        title="All appliances · Settings & summary", data={"settings_only": True}
     )
     assert not added
 
@@ -275,3 +275,64 @@ def test_reconfigure_keeps_ledger_and_edits_tariff(setup):
     assert result["legacy_id"] == "saved" and result["source"] == "sensor.a"
     assert result["tariff"] == "sensor.live" and "price" not in result
     assert result["threshold"] == 3 and result["exclude"]
+
+
+def test_settings_only_cog_and_currency_picker(setup):
+    ns, hass, _, _ = setup
+    settings = NS(data={"settings_only": True})
+    appliance = NS(data={"source": "sensor.a"})
+    flow_class = ns["DeviceCostFlow"]
+    assert flow_class.async_supports_options_flow(settings)
+    assert not flow_class.async_supports_options_flow(appliance)
+    entries = hass.config_entries.async_entries("device_cost", False)
+    entries[0].data = {"currency": "EUR"}
+    entries[1].data = {"currency": "GBP"}
+    flow = ns["TariffOptions"](hass)
+    flow.config_entry = settings
+    form = asyncio.run(flow.async_step_init())
+    assert form["data_schema"]({"currency": "GBP"}) == {"currency": "GBP"}
+    form = asyncio.run(flow.async_step_init({"currency": "EUR"}))
+    assert form["step_id"] == "settings"
+    assert form["description_placeholders"]["currency"] == "EUR"
+    asyncio.run(flow.async_step_settings({"budget": 80, "minor": False}))
+    assert hass.data["budgets"] == {"EUR": 80}
+
+
+def test_layout_and_preserved_names(setup):
+    ns, _, _, _ = setup
+    update = ns["display_update"]
+    for title, source, expected in [
+        ("Aircon Current consumption", "sensor.aircon_current_consumption", "Aircon"),
+        (
+            "Spoof Solar Generation",
+            "sensor.spoof_solar_generation",
+            "Spoof Solar Generation",
+        ),
+        ("Workshop Current Power", "sensor.plug", "Workshop Current Power"),
+    ]:
+        entry = NS(
+            title=title,
+            data={
+                "name": title,
+                "source": source,
+                "price": 0.18,
+                "legacy_id": "stable",
+            },
+        )
+        changes = update(entry)
+        assert changes["title"] == expected + " costs"
+        assert changes["data"]["name"] == expected
+        assert (
+            changes["data"]["legacy_id"] == "stable"
+            and changes["data"]["price"] == 0.18
+        )
+        assert update(NS(**changes)) == {}
+    assert (
+        update(NS(title="My label", data={"name": "Fan", "source": "sensor.fan"})) == {}
+    )
+    assert ns["appliance_name"]("Aircon - Current power (W)") == "Aircon"
+    assert ns["appliance_name"]("Spoof House Demand") == "Spoof House Demand"
+    assert (
+        ns["appliance_name"]("Spoof Octopus Grid Export Power")
+        == "Spoof Octopus Grid Export Power"
+    )

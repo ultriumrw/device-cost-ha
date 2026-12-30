@@ -22,6 +22,12 @@ Costs reset at local midnight, on Mondays and on the first of each month. The to
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
 
+## Find settings and appliances
+
+Home Assistant lists the shared entry and individual appliances under **Devices**. The **All appliances · Settings & summary** entry has the integration's settings cog. It also holds the existing monthly summary for each currency.
+
+An appliance entry such as **Aircon costs** contains the device **Aircon** and its four cost sensors. Suggested appliance names omit trailing measurement labels such as “Current consumption”. The original watt sensor keeps its name. All existing W sensors, including test sensors, remain eligible for discovery.
+
 ## Edit an appliance
 
 Under **Settings → Devices & services → Device Cost**, open the appliance's three-dot menu and choose **Reconfigure**. Change its name, cycle threshold, price, shared tariff preference or exclusion from combined totals. The source and currency stay fixed so existing cost history retains its meaning.
@@ -38,7 +44,7 @@ entity: sensor.device_cost_monthly_summary_gbp
 title: Electricity costs
 ```
 
-Use the cog beside **Shared tariff settings** to set a monthly budget in your Home Assistant currency. Use the cog on an appliance for a different currency. The budget covers all monitored appliances in that currency. A zero budget hides the progress bar. Changing a budget does not reset any cost history.
+Use the cog beside **All appliances · Settings & summary** to set a monthly budget for the currency you monitor. If you use more than one currency, choose one before editing its budget. The budget covers all monitored appliances in that currency. A zero budget hides the progress bar. Changing a budget does not reset any cost history.
 
 The card shows the five highest month-to-date costs. The live cost per hour requires a valid power reading and price on every included appliance. The price per kWh is shown only when all included rates match. Costs exclude standing charges and unmonitored devices.
 
@@ -62,7 +68,7 @@ The monthly projection adds recorded costs to the estimated cost of the remainin
 
 ## Shared live price
 
-Open **Settings → Devices & services → Device Cost** and click the cog beside **Shared tariff settings**. This row appears after an appliance loads and also holds the combined summary. Appliance cogs open the same shared settings. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
+Open **Settings → Devices & services → Device Cost** and click the cog beside **All appliances · Settings & summary**. This row appears after an appliance loads and also holds the combined summary. Individual appliance entries use the three-dot menu for reconfiguration. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
 
 New forms suggest this sensor. Appliances saved with the suggested live sensor and units follow changes to the shared price source. To use a fixed price instead, clear the live sensor. Select **Apply to all existing appliances** only to replace existing prices. Clearing the shared setting leaves the last tariff on each appliance. Currency labels and past costs are unchanged. No currency conversion is performed.
 

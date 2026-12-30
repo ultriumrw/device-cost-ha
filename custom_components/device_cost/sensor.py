@@ -77,7 +77,7 @@ def cost_device_info(hass, service):
                 or service.entry_id,
             )
         },
-        name=service.title,
+        name=service.data.get("name", service.title),
         entry_type=DeviceEntryType.SERVICE,
         model="Electricity cost",
     )
@@ -91,7 +91,10 @@ async def setup_service(hass, entry, service, async_add_entities):
     store = Store(hass, 1, f"{DOMAIN}.{key_id}")
     ledger = Ledger(await store.async_load() or {}, power, cfg["threshold"])
     coordinator = DataUpdateCoordinator(
-        hass, logging.getLogger(__name__), name=service.title, config_entry=entry
+        hass,
+        logging.getLogger(__name__),
+        name=service.data.get("name", service.title),
+        config_entry=entry,
     )
     watched = [cfg["source"]]
     if "tariff" in cfg:
@@ -145,7 +148,7 @@ async def setup_service(hass, entry, service, async_add_entities):
             currency,
             dict(
                 result,
-                name=service.title,
+                name=service.data.get("name", service.title),
                 source=cfg["source"],
                 rate=rate,
                 exclude=result["excluded"],
