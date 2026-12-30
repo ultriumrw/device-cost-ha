@@ -14,6 +14,10 @@ from homeassistant.core import callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_interval,
@@ -26,7 +30,9 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.util import dt
 
 from . import DOMAIN
-from .ledger import PERIODS, Ledger
+from .ledger import PREVIOUS, Ledger, combined, snapshot
+
+UPDATED = f"{DOMAIN}_summary_updated"
 
 COST_ICONS = {
     "today": "mdi:calendar-today",
@@ -44,6 +50,9 @@ COST_NAMES = {
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
+    if entry.data.get("settings_only"):
+        setup_summaries(hass, entry, async_add_entities)
+        return
     if "source" in entry.data:
         await setup_service(hass, entry, entry, async_add_entities)
     # Continue reading older multi-appliance configurations.
@@ -102,6 +111,15 @@ async def setup_service(hass, entry, service, async_add_entities):
 
     entry.runtime_data.append((store, ledger))
     next_save = 0
+    rows = hass.data.setdefault(DOMAIN, {})
+    currency = cfg["currency"]
+
+    @callback
+    def remove():
+        rows.pop(key_id, None)
+        async_dispatcher_send(hass, UPDATED, currency)
+
+    entry.async_on_unload(remove)
 
     @callback
     def refresh(_):
@@ -112,8 +130,11 @@ async def setup_service(hass, entry, service, async_add_entities):
         rate = read(cfg["tariff"]) if "tariff" in cfg else cfg["price"]
         if rate is not None and cfg["minor"]:
             rate /= 100
-        ledger.update(dt.now(), value, rate)
-        result = {key: ledger.book.get(key, 0) for key in (*PERIODS, "yesterday")}
+        now = dt.now()
+        ledger.update(now, value, rate)
+        result = snapshot(ledger.book, now)
+        rows[key_id] = (currency, result)
+        async_dispatcher_send(hass, UPDATED, currency)
         if power:
             result["cycle"] = ledger.book.get("cycle")
             result["hourly"] = (
@@ -163,7 +184,10 @@ class CostSensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         if self.key != "total":
-            return {"source": self.source}
+            keys = [PREVIOUS[self.key], self.key + "_difference"]
+            if self.key == "month":
+                keys.append("projected_month")
+            return {"source": self.source, **rounded(self.coordinator.data, keys)}
         return {
             "source": self.source,
             **{
@@ -172,3 +196,64 @@ class CostSensor(CoordinatorEntity, SensorEntity):
                 if key != "total"
             },
         }
+
+
+def rounded(data, keys):
+    return {key: round(data[key], 6) if data[key] is not None else None for key in keys}
+
+
+def setup_summaries(hass, entry, async_add_entities):
+    summaries = {}
+
+    @callback
+    def update(currency):
+        rows = [
+            row for unit, row in hass.data.get(DOMAIN, {}).values() if unit == currency
+        ]
+        if currency not in summaries:
+            if not rows:
+                return
+            coordinator = DataUpdateCoordinator(
+                hass,
+                logging.getLogger(__name__),
+                name=f"Device Cost {currency}",
+                config_entry=entry,
+            )
+            summaries[currency] = coordinator
+            coordinator.async_set_updated_data(
+                dict(combined(rows), appliance_count=len(rows))
+            )
+            async_add_entities([SummarySensor(coordinator, currency)])
+        else:
+            summaries[currency].async_set_updated_data(
+                dict(combined(rows), appliance_count=len(rows))
+            )
+
+    entry.async_on_unload(async_dispatcher_connect(hass, UPDATED, update))
+    for currency in {unit for unit, _ in hass.data.get(DOMAIN, {}).values()}:
+        update(currency)
+
+
+class SummarySensor(CoordinatorEntity, SensorEntity):
+    _attr_device_class = SensorDeviceClass.MONETARY
+    _attr_icon = "mdi:cash-multiple"
+
+    def __init__(self, coordinator, currency):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"combined_month_{currency}"
+        self._attr_name = f"Device Cost monthly summary {currency}"
+        self._attr_native_unit_of_measurement = currency
+
+    @property
+    def available(self):
+        return super().available and self.coordinator.data["appliance_count"] > 0
+
+    @property
+    def native_value(self):
+        value = self.coordinator.data["month"]
+        return round(value, 6) if value is not None else None
+
+    @property
+    def extra_state_attributes(self):
+        data = self.coordinator.data
+        return rounded(data, data.keys() - {"month"})

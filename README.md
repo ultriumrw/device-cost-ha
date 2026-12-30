@@ -22,9 +22,17 @@ Costs reset at local midnight, on Mondays and on the first of each month. The to
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
 
+## Monthly summary and comparisons
+
+The **Device Cost monthly summary** sensor shows the current calendar month's cost across loaded appliances. Each currency has a separate summary. Adding or removing an appliance changes the combined amount. Avoid tracking both a whole-house meter and its individual loads if you want to prevent double counting.
+
+Open the sensor attributes to see the appliance count, today, week, year, total, yesterday, last week, last month and projected month. The four existing sensors per appliance keep their IDs. Daily, weekly and monthly sensors also show the previous period and the difference between the current partial period and the entire previous period. Negative differences mean lower spending so far.
+
+The monthly projection adds recorded costs to the estimated cost of the remaining time, based on the average observed cost per second this month. It needs 24 measured hours after installation or upgrade and after each monthly reset. It does not predict future tariff changes. The combined projection waits until every included appliance has enough data. No historical readings are imported. Previous periods may be partial if monitoring started mid-period.
+
 ## Shared live price
 
-Open **Settings → Devices & services → Device Cost** and click the cog beside **Shared tariff settings**. This settings-only row appears after an appliance loads. It has no device or sensors. Appliance cogs open the same shared settings. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
+Open **Settings → Devices & services → Device Cost** and click the cog beside **Shared tariff settings**. This row appears after an appliance loads and also holds the combined summary. Appliance cogs open the same shared settings. Choose the live price per kWh sensor once. Select the pence option only if the reading is in minor currency units. A price of 25 p/kWh and a price of 0.25 GBP/kWh are equivalent.
 
 New forms suggest this sensor. Appliances saved with the suggested live sensor and units follow changes to the shared price source. To use a fixed price instead, clear the live sensor. Select **Apply to all existing appliances** only to replace existing prices. Clearing the shared setting leaves the last tariff on each appliance. Currency labels and past costs are unchanged. No currency conversion is performed.
 
@@ -42,4 +50,4 @@ The last power reading applies until the next update. Missing readings and downt
 
 ## Development
 
-Run `PYTHONPATH=custom_components/device_cost python -m pytest test_ledger.py test_migration.py test_discovery.py` with pytest and voluptuous installed.
+Run `PYTHONPATH=custom_components/device_cost python -m pytest test_ledger.py test_migration.py test_discovery.py test_summary.py` with pytest and voluptuous installed.

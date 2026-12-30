@@ -1,6 +1,7 @@
-from datetime import datetime, timedelta, UTC
+from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
-from ledger import Ledger
+
+from ledger import Ledger, combined, snapshot
 
 t = datetime(2025, 12, 31, 23, tzinfo=UTC)
 
@@ -24,7 +25,7 @@ def test_meter():
     assert meter.book["total"] == 1.2
     Ledger(meter.book, False, 0).update(t + timedelta(days=3), 100, 0.3)
     assert meter.book["total"] == 1.2
-    assert meter.book["yesterday"] == 0
+    assert meter.book["yesterday"] is None
 
 
 def test_dst():
@@ -46,3 +47,63 @@ def test_calendar_costs():
     assert meter.book["week"] == meter.book["today"] == 0.25
     assert meter.book["month"] == 6.25
     assert meter.book["total"] == 6.50
+
+
+def test_previous_periods_and_comparison():
+    start = datetime(2026, 5, 31, 22, tzinfo=UTC)
+    meter = Ledger({}, True, 5)
+    meter.update(start, 1, 0.25)
+    end = start + timedelta(hours=3)
+    meter.update(end, 0, 0.25)
+    row = snapshot(meter.book, end)
+    assert row["last_month"] == row["last_week"] == row["yesterday"] == 0.50
+    assert (
+        row["today_difference"]
+        == row["month_difference"]
+        == row["week_difference"]
+        == -0.25
+    )
+    assert row["projected_month"] is None
+
+
+def test_forecast_restart_and_negative_price():
+    start = datetime(2028, 2, 1, tzinfo=UTC)
+    meter = Ledger({}, True, 5)
+    meter.update(start, 1, -0.25)
+    meter.update(start + timedelta(hours=23), 1, -0.25)
+    assert snapshot(meter.book, start + timedelta(hours=23))["projected_month"] is None
+    end = start + timedelta(days=1)
+    meter.update(end, 1, 0.25)
+    restored = Ledger(dict(meter.book), True, 5)
+    restored.update(end, 1, 0.25)
+    assert snapshot(restored.book, end)["projected_month"] == -29 * 6
+
+
+def test_combined_unknown_and_missing_history():
+    now = datetime(2026, 1, 2, tzinfo=UTC)
+    first = snapshot(
+        {"month": 3, "last_month": 2, "sample_cost": 3, "sample_seconds": 86400}, now
+    )
+    second = snapshot({"month": 1}, now)
+    both = combined([first, second])
+    assert both["month"] == 4
+    assert (
+        both["projected_month"]
+        is both["last_month"]
+        is both["month_difference"]
+        is None
+    )
+    assert combined([first, first])["projected_month"] == 186
+    assert combined([])["month"] is None
+
+
+def test_dst_forecast_and_skipped_periods():
+    start = datetime(2026, 3, 1, tzinfo=ZoneInfo("Europe/London"))
+    meter = Ledger({}, True, 5)
+    meter.update(start, 1, 1)
+    end = start + timedelta(days=1)
+    meter.update(end, 1, 1)
+    assert snapshot(meter.book, end)["projected_month"] == 31 * 24 - 1
+    meter = Ledger(meter.book, True, 5)
+    meter.update(start + timedelta(days=80), 1, 1)
+    assert meter.book["last_week"] is meter.book["last_month"] is None

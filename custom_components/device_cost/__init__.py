@@ -11,7 +11,7 @@ SETTINGS_ID = "shared_tariff_settings"
 
 
 async def ensure_settings_entry(hass):
-    """Create one entity-free options row after appliance setup."""
+    """Ensure shared options and summary sensors have an entry."""
     if hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, SETTINGS_ID):
         return
     await hass.config_entries.flow.async_init(
@@ -44,10 +44,10 @@ async def async_migrate_entry(hass, entry):
 
 
 async def async_setup_entry(hass, entry):
-    if entry.data.get("settings_only"):
-        return True
     entry.runtime_data = []
     await hass.config_entries.async_forward_entry_setups(entry, [Platform.SENSOR])
+    if entry.data.get("settings_only"):
+        return True
     hass.async_create_task(ensure_settings_entry(hass))
     previous = entry.data.get("previous_device")
     if not previous:
@@ -77,8 +77,6 @@ async def async_setup_entry(hass, entry):
 
 
 async def async_unload_entry(hass, entry):
-    if entry.data.get("settings_only"):
-        return True
     if not await hass.config_entries.async_unload_platforms(entry, [Platform.SENSOR]):
         return False
     for store, ledger in entry.runtime_data:
