@@ -29,10 +29,8 @@ from homeassistant.helpers.update_coordinator import (
 )
 from homeassistant.util import dt
 
-from . import DOMAIN
-from .ledger import PREVIOUS, Ledger, combined, snapshot
-
-UPDATED = f"{DOMAIN}_summary_updated"
+from . import BUDGETS, DOMAIN, UPDATED
+from .ledger import PREVIOUS, Ledger, snapshot, summary
 
 COST_ICONS = {
     "today": "mdi:calendar-today",
@@ -133,13 +131,16 @@ async def setup_service(hass, entry, service, async_add_entities):
         now = dt.now()
         ledger.update(now, value, rate)
         result = snapshot(ledger.book, now)
-        rows[key_id] = (currency, result)
-        async_dispatcher_send(hass, UPDATED, currency)
         if power:
             result["cycle"] = ledger.book.get("cycle")
             result["hourly"] = (
                 value * rate if value is not None and rate is not None else None
             )
+        rows[key_id] = (
+            currency,
+            dict(result, name=service.title, source=cfg["source"], rate=rate),
+        )
+        async_dispatcher_send(hass, UPDATED, currency)
         coordinator.async_set_updated_data(result)
         if monotonic() >= next_save:
             store.async_delay_save(lambda: dict(ledger.book), 5)
@@ -210,6 +211,7 @@ def setup_summaries(hass, entry, async_add_entities):
         rows = [
             row for unit, row in hass.data.get(DOMAIN, {}).values() if unit == currency
         ]
+        data = summary(rows, hass.data.get(BUDGETS, {}).get(currency))
         if currency not in summaries:
             if not rows:
                 return
@@ -220,14 +222,10 @@ def setup_summaries(hass, entry, async_add_entities):
                 config_entry=entry,
             )
             summaries[currency] = coordinator
-            coordinator.async_set_updated_data(
-                dict(combined(rows), appliance_count=len(rows))
-            )
+            coordinator.async_set_updated_data(data)
             async_add_entities([SummarySensor(coordinator, currency)])
         else:
-            summaries[currency].async_set_updated_data(
-                dict(combined(rows), appliance_count=len(rows))
-            )
+            summaries[currency].async_set_updated_data(data)
 
     entry.async_on_unload(async_dispatcher_connect(hass, UPDATED, update))
     for currency in {unit for unit, _ in hass.data.get(DOMAIN, {}).values()}:
@@ -256,4 +254,7 @@ class SummarySensor(CoordinatorEntity, SensorEntity):
     @property
     def extra_state_attributes(self):
         data = self.coordinator.data
-        return rounded(data, data.keys() - {"month"})
+        return {
+            **rounded(data, data.keys() - {"month", "top_five"}),
+            "top_five": data["top_five"],
+        }

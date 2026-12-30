@@ -7,6 +7,7 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import UnknownFlow
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -15,7 +16,7 @@ from homeassistant.helpers.selector import (
 )
 from homeassistant.helpers.storage import Store
 
-from . import DOMAIN, SETTINGS_ID
+from . import BUDGETS, DOMAIN, SETTINGS_ID, UPDATED
 from .discovery import candidates, excluded, is_watt
 
 
@@ -39,12 +40,24 @@ class TariffOptions(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         store = tariff_store(self.hass)
         shared = await store.async_load() or {}
+        currency = (
+            self.config_entry.data.get("currency") or self.hass.config.currency or "GBP"
+        )
+        budgets = self.hass.data[BUDGETS]
         if user_input is not None:
             new = {
                 key: user_input[key] for key in ("tariff", "minor") if key in user_input
             }
             if "tariff" not in new:
                 new = {}
+            budget = user_input.get("budget", 0)
+            if budget != budgets.get(currency, 0):
+                if budget:
+                    budgets[currency] = budget
+                else:
+                    budgets.pop(currency, None)
+                await Store(self.hass, 1, BUDGETS).async_save(dict(budgets))
+                async_dispatcher_send(self.hass, UPDATED, currency)
             await store.async_save(new)
             manager = self.hass.config_entries
             for entry in manager.async_entries(DOMAIN, include_ignore=False):
@@ -84,10 +97,14 @@ class TariffOptions(config_entries.OptionsFlow):
                 ),
                 vol.Required("minor", default=shared.get("minor", False)): bool,
                 vol.Required("apply_all", default=False): bool,
+                vol.Required("budget", default=budgets.get(currency, 0)): vol.All(
+                    vol.Coerce(float), vol.Range(min=0, max=1_000_000_000)
+                ),
             }
         )
         return self.async_show_form(
             step_id="init",
+            description_placeholders={"currency": currency},
             data_schema=self.add_suggested_values_to_schema(schema, shared),
         )
 

@@ -53,12 +53,13 @@
   "options": {
     "step": {
       "init": {
-        "title": "Shared electricity tariff",
-        "description": "This default is shared across Device Cost. New devices using the suggested sensor and price units follow future changes. Existing custom prices stay unchanged unless you select Apply to all. Clear the sensor to stop sharing and keep current prices. Use the same currency as your appliances.",
+        "title": "Shared tariff and monthly budget",
+        "description": "Set the budget in {currency} for all monitored appliances using that currency. Enter 0 to disable it. The pence setting applies only to the tariff. New devices using this tariff follow future changes. Apply to all replaces existing prices. Clear the tariff to stop sharing.",
         "data": {
           "tariff": "Default live price per kWh",
           "minor": "Price in pence or cents (divide by 100)",
-          "apply_all": "Apply to all existing appliances and replace their prices"
+          "apply_all": "Apply to all existing appliances and replace their prices",
+          "budget": "Monthly budget (0 disables)"
         }
       }
     }

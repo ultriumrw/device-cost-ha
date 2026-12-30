@@ -115,3 +115,26 @@ def combined(rows):
         values = [row[key] for row in rows]
         result[key] = sum(values) if values and None not in values else None
     return comparisons(result)
+
+
+def summary(rows, budget):
+    """Combine one currency and rank by spend, including negative credits."""
+    result = combined(rows)
+    result["appliance_count"] = len(rows)
+    hourly = [row.get("hourly") for row in rows]
+    result["hourly"] = sum(hourly) if hourly and None not in hourly else None
+    rates = {row.get("rate") for row in rows}
+    result["rate"] = rates.pop() if len(rates) == 1 else None
+    result["monthly_budget"] = budget or None
+    result["budget_remaining"] = budget - result["month"] if budget and rows else None
+    result["budget_percent"] = (
+        result["month"] / budget * 100 if budget and rows else None
+    )
+    leaders = sorted(
+        rows, key=lambda row: (-row["month"], row["name"].casefold(), row["source"])
+    )
+    result["top_five"] = [
+        {"name": row["name"], "source": row["source"], "cost": round(row["month"], 6)}
+        for row in leaders[:5]
+    ]
+    return result

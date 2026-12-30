@@ -26,6 +26,7 @@ class Flow:
 
     def __init__(self, hass):
         self.hass = hass
+        self.config_entry = NS(data={})
         self.context = {}
 
     async def async_set_unique_id(self, source, **kwargs):
@@ -81,6 +82,7 @@ def setup():
         flow=NS(async_init=init, async_progress_by_handler=lambda domain: pending),
     )
     hass = NS(
+        data={"budgets": {}},
         config_entries=manager,
         config=NS(currency="GBP"),
         services=Mock(),
@@ -93,6 +95,9 @@ def setup():
     store = NS(async_load=AsyncMock(return_value=None), async_save=AsyncMock())
     ns = {
         "DOMAIN": "device_cost",
+        "BUDGETS": "budgets",
+        "UPDATED": "updated",
+        "async_dispatcher_send": Mock(),
         "SETTINGS_ID": "shared_tariff_settings",
         "Store": lambda *args: store,
         "callback": lambda f: f,
@@ -234,3 +239,14 @@ def test_shared_settings_row(setup):
         title="Shared tariff settings", data={"settings_only": True}
     )
     assert not added
+
+
+def test_currency_budget_change_and_disable(setup):
+    ns, hass, _, _ = setup
+    flow = ns["TariffOptions"](hass)
+    hass.data["budgets"]["EUR"] = 100
+    asyncio.run(flow.async_step_init({"budget": 75, "minor": False}))
+    assert hass.data["budgets"] == {"GBP": 75, "EUR": 100}
+    ns["async_dispatcher_send"].assert_called_once_with(hass, "updated", "GBP")
+    asyncio.run(flow.async_step_init({"budget": 0, "minor": False}))
+    assert hass.data["budgets"] == {"EUR": 100}

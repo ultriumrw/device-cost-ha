@@ -22,6 +22,22 @@ Costs reset at local midnight, on Mondays and on the first of each month. The to
 
 Home Assistant may display a separate device record for the same hardware. The original power sensor is read-only. Removing an appliance entry deletes its saved ledger.
 
+## Dashboard card and monthly budget
+
+After restarting Home Assistant, refresh your browser. Edit a dashboard, select **Add card → Device Cost**, and choose a monthly summary entity. The integration loads the card automatically. If using a manual card, replace the example entity ID with your own.
+
+```yaml
+type: custom:device-cost-card
+entity: sensor.device_cost_monthly_summary_gbp
+title: Electricity costs
+```
+
+Use the cog beside **Shared tariff settings** to set a monthly budget in your Home Assistant currency. Use the cog on an appliance for a different currency. The budget covers all monitored appliances in that currency. A zero budget hides the progress bar. Changing a budget does not reset any cost history.
+
+The card shows the five highest month-to-date costs. The live cost per hour requires a valid power reading and price on every included appliance. The price per kWh is shown only when all included rates match. Costs exclude standing charges and unmonitored devices.
+
+Summary attributes include `hourly`, `rate`, `monthly_budget`, `budget_remaining`, `budget_percent` and `top_five`. Each ranked item contains its name, power source and month-to-date cost.
+
 ## Monthly summary and comparisons
 
 The **Device Cost monthly summary** sensor shows the current calendar month's cost across loaded appliances. Each currency has a separate summary. Adding or removing an appliance changes the combined amount. Avoid tracking both a whole-house meter and its individual loads if you want to prevent double counting.

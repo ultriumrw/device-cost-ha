@@ -1,5 +1,9 @@
 """Device Cost appliance entries."""
 
+from pathlib import Path
+
+from homeassistant.components import frontend
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import SOURCE_IMPORT
 from homeassistant.const import Platform
 from homeassistant.helpers import device_registry as dr
@@ -7,6 +11,8 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
 DOMAIN = "device_cost"
+BUDGETS = f"{DOMAIN}.budgets"
+UPDATED = f"{DOMAIN}_summary_updated"
 SETTINGS_ID = "shared_tariff_settings"
 
 
@@ -97,5 +103,15 @@ async def async_setup(hass, config):
     """Start discovery once, independently of individual appliance entries."""
     from .discovery import register
 
+    hass.data[BUDGETS] = await Store(hass, 1, BUDGETS).async_load() or {}
+    url = "/device_cost/device-cost-card.js"
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                url, str(Path(__file__).with_name("device-cost-card.js")), False
+            )
+        ]
+    )
+    frontend.add_extra_js_url(hass, f"{url}?v=0.8.0")
     register(hass)
     return True
